@@ -1,0 +1,34 @@
+name: Insider Trading Monitor
+
+on:
+  schedule:
+    # Run every 20 minutes during market hours (9:30 AM - 4:00 PM ET, Mon-Fri)
+    # Cron uses UTC time, so adjust accordingly
+    - cron: '*/20 13-21 * * 1-5'  # 9 AM - 5 PM ET (14:30-21:00 UTC)
+  workflow_dispatch:  # Allows manual trigger for testing
+
+jobs:
+  check-insider-trades:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v3
+      
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.10'
+      
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt
+      
+      - name: Run Insider Trading Monitor
+        env:
+          EMAIL_USER: ${{ secrets.EMAIL_USER }}
+          EMAIL_PASS: ${{ secrets.EMAIL_PASS }}
+          EMAIL_RECIPIENT: ${{ secrets.EMAIL_RECIPIENT }}
+        run: |
+          cd customized_tools
+          python significant_insider_monitor.py --once
