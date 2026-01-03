@@ -78,8 +78,8 @@ HIGH_VALUE_TITLES = [
 ]
 
 # Thresholds
-MIN_TRANSACTION_VALUE = 100_000  # $400,000
-MIN_MARKET_CAP = 100_000_000   # $700 Million
+MIN_TRANSACTION_VALUE = 500_000  # $500,000
+MIN_MARKET_CAP = 1_000_000_000   # $1 Billion
 
 # Monitoring Settings
 CHECK_INTERVAL = 60  # seconds
@@ -501,7 +501,6 @@ def monitor_insider_trading(run_once=False):
     print(f"  • Executive Titles: {', '.join(HIGH_VALUE_TITLES[:5])}...")
     if not run_once:
         print(f"  • Check Interval: {CHECK_INTERVAL} seconds")
-    print(f"  • Alert Email: {EMAIL_CONFIG['recipient_email']}")
     print("=" * 80)
     print()
     
@@ -522,7 +521,7 @@ def monitor_insider_trading(run_once=False):
                 print(f"  📋 Found {len(filings)} total Form 4 filings")
                 
                 # Process only the latest 100 to avoid processing too many
-                max_to_process = 200
+                max_to_process = 100
                 processed_count = 0
                 new_count = 0
                 
