@@ -490,10 +490,6 @@ def monitor_insider_trading(run_once=False):
     """
     processed_filings: Set[str] = set()
     
-    mode_text = "GitHub Actions Mode" if run_once else "Continuous Mode"
-    print("=" * 80)
-    print(f"🚀 SIGNIFICANT INSIDER TRADING MONITOR - {mode_text}")
-    print("=" * 80)
     print(f"Monitoring Criteria:")
     print(f"  • Transaction Type: Open Market Purchase (Code 'P')")
     print(f"  • Minimum Value: {format_currency(MIN_TRANSACTION_VALUE)}")
@@ -501,7 +497,6 @@ def monitor_insider_trading(run_once=False):
     print(f"  • Executive Titles: {', '.join(HIGH_VALUE_TITLES[:5])}...")
     if not run_once:
         print(f"  • Check Interval: {CHECK_INTERVAL} seconds")
-    print("=" * 80)
     print()
     
     iteration = 0
@@ -516,9 +511,9 @@ def monitor_insider_trading(run_once=False):
             filings = get_filings(form=4)
             
             if not filings or len(filings) == 0:
-                print("  ℹ️  No Form 4 filings found")
+                print("    No Form 4 filings found")
             else:
-                print(f"  📋 Found {len(filings)} total Form 4 filings")
+                print(f"   Found {len(filings)} total Form 4 filings")
                 
                 # Process only the latest 100 to avoid processing too many
                 max_to_process = 100
