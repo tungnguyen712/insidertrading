@@ -508,7 +508,12 @@ def monitor_insider_trading(run_once=False):
             print(f"\n[{timestamp}] Iteration #{iteration} - Checking for new Form 4 filings...")
             
             # Fetch latest Form 4 filings
-            filings = get_filings(form=4)
+            # In GitHub Actions mode, only fetch today's filings to avoid re-processing old ones
+            if run_once:
+                today = datetime.now().strftime("%Y-%m-%d")
+                filings = get_filings(form=4, date=today)
+            else:
+                filings = get_filings(form=4)
             
             if not filings or len(filings) == 0:
                 print("    No Form 4 filings found")
