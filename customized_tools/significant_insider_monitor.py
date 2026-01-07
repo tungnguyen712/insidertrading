@@ -515,7 +515,21 @@ def monitor_insider_trading(run_once=False):
                 today = datetime.now().strftime("%Y-%m-%d")
                 original_count = len(filings) if filings else 0
                 if filings:
-                    filings = [f for f in filings if hasattr(f, 'filing_date') and f.filing_date == today]
+                    # Convert filing_date to string if it's a datetime object
+                    filtered_filings = []
+                    for f in filings:
+                        if hasattr(f, 'filing_date'):
+                            # Handle both string and datetime types
+                            filing_date_str = f.filing_date
+                            if hasattr(filing_date_str, 'strftime'):
+                                filing_date_str = filing_date_str.strftime("%Y-%m-%d")
+                            elif isinstance(filing_date_str, str):
+                                # Extract just the date part if it includes time
+                                filing_date_str = filing_date_str.split('T')[0].split(' ')[0]
+                            
+                            if filing_date_str == today:
+                                filtered_filings.append(f)
+                    filings = filtered_filings
                 print(f"  📅 Filtered to today's filings: {len(filings)} of {original_count}")
             
             if not filings or len(filings) == 0:
