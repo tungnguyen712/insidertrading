@@ -24,6 +24,7 @@ from datetime import datetime
 from typing import Set, List, Dict, Optional
 import sys
 import os
+from zoneinfo import ZoneInfo
 
 # Add edgartools to path if needed
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'edgartools'))
@@ -504,7 +505,10 @@ def monitor_insider_trading(run_once=False):
     while True:
         try:
             iteration += 1
-            timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            # Use Pacific Time for timestamps and date filtering
+            pacific_tz = ZoneInfo("America/Los_Angeles")
+            now_pt = datetime.now(pacific_tz)
+            timestamp = now_pt.strftime("%Y-%m-%d %H:%M:%S PT")
             print(f"\n[{timestamp}] Iteration #{iteration} - Checking for new Form 4 filings...")
             
             # Fetch latest Form 4 filings
@@ -512,7 +516,7 @@ def monitor_insider_trading(run_once=False):
             
             # In GitHub Actions mode, filter to only today's filings
             if run_once:
-                today = datetime.now().strftime("%Y-%m-%d")
+                today = now_pt.strftime("%Y-%m-%d")
                 original_count = len(filings) if filings else 0
                 if filings:
                     # Convert filing_date to string if it's a datetime object
