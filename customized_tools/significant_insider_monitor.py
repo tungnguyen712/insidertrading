@@ -20,7 +20,7 @@ import time
 import smtplib
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
-from datetime import datetime
+from datetime import datetime, date
 from typing import Set, List, Dict, Optional
 import sys
 import os
@@ -45,7 +45,7 @@ if GITHUB_MODE:
         'recipient_email': os.environ.get('EMAIL_RECIPIENT', '')
     }
     if not all([EMAIL_CONFIG['sender_email'], EMAIL_CONFIG['sender_password'], EMAIL_CONFIG['recipient_email']]):
-        print("❌ ERROR: Email environment variables not set!")
+        print(" ERROR: Email environment variables not set!")
         print("   Required: EMAIL_USER, EMAIL_PASS, EMAIL_RECIPIENT")
         sys.exit(1)
 else:
@@ -53,16 +53,12 @@ else:
     try:
         from email_config import EMAIL_CONFIG
     except ImportError:
-        print("❌ ERROR: email_config.py not found!")
+        print(" ERROR: email_config.py not found!")
         print("   Please copy email_config.example.py to email_config.py")
         print("   and update it with your email credentials.")
         print("   Or run with --once flag to use environment variables.")
         sys.exit(1)
 
-
-# ============================================================================
-# CONFIGURATION
-# ============================================================================
 
 # SEC Identity (Required by SEC EDGAR API)
 set_identity("Insider Trading Monitor monitor@example.com")
@@ -84,11 +80,6 @@ MIN_MARKET_CAP = 1_000_000_000   # $1 Billion
 
 # Monitoring Settings
 CHECK_INTERVAL = 60  # seconds
-
-
-# ============================================================================
-# HELPER FUNCTIONS
-# ============================================================================
 
 def is_valid_ticker(ticker: str) -> bool:
     """
@@ -204,11 +195,11 @@ def send_email_alert(subject: str, body: str):
             server.login(EMAIL_CONFIG['sender_email'], EMAIL_CONFIG['sender_password'])
             server.send_message(msg)
         
-        print(f"  ✅ Email sent successfully!")
+        print(f"Email sent successfully!")
         
     except Exception as e:
-        print(f"  ❌ Error sending email: {e}")
-        print(f"     Subject: {subject}")
+        print(f"Error sending email: {e}")
+        print(f"Subject: {subject}")
 
 
 def create_alert_email(
@@ -221,7 +212,8 @@ def create_alert_email(
     price_per_share: float,
     market_cap: float,
     filing_date: str,
-    accession_number: str
+    accession_number: str,
+    transaction_type: str = 'Purchase'
 ) -> tuple[str, str]:
     """
     Create email subject and body for insider trading alert.
@@ -229,7 +221,8 @@ def create_alert_email(
     Returns:
         Tuple of (subject, body)
     """
-    subject = f"INSIDER TRADING ALERT: {ticker} - {insider_title} Bought {format_currency(transaction_value)}"
+    action = "Bought" if transaction_type == 'Purchase' else "Sold"
+    subject = f"INSIDER TRADING ALERT: {ticker} - {insider_title} {action} {format_currency(transaction_value)}"
     
     body = f"""
     <html>
@@ -248,7 +241,7 @@ def create_alert_email(
     </head>
     <body>
         <div class="header">
-            <h1>Significant Insider Purchase Detected</h1>
+            <h1>Significant Insider {transaction_type} Detected</h1>
         </div>
         
         <div class="content">
@@ -272,14 +265,14 @@ def create_alert_email(
                 </div>
             </div>
             
-            <h2>Purchase Details</h2>
+            <h2>{transaction_type} Details</h2>
             <div class="details">
                 <div class="detail-row">
-                    <span class="label">Total Purchase Value:</span> 
+                    <span class="label">Total {transaction_type} Value:</span> 
                     <span class="value highlight">{format_currency(transaction_value)}</span>
                 </div>
                 <div class="detail-row">
-                    <span class="label">Shares Purchased:</span> 
+                    <span class="label">Shares {'Purchased' if transaction_type == 'Purchase' else 'Sold'}:</span> 
                     <span class="value">{shares:,}</span>
                 </div>
                 <div class="detail-row">
@@ -297,9 +290,9 @@ def create_alert_email(
                 <p>This alert was triggered because:</p>
                 <ul>
                     <li>✓ High-level executive (CEO, CFO, Director, etc.)</li>
-                    <li>✓ Large-cap company (Market Cap > $2B)</li>
-                    <li>✓ Significant purchase (> $500K)</li>
-                    <li>✓ Open market purchase (not grant/award)</li>
+                    <li>✓ Large-cap company (Market Cap > $1B)</li>
+                    <li>✓ Significant transaction (> $500K)</li>
+                    <li>✓ Open market transaction (not grant/award)</li>
                 </ul>
                 <p>SEC Filing: {accession_number}</p>
                 <p><em>Generated by Significant Insider Trading Monitor</em></p>
@@ -311,10 +304,6 @@ def create_alert_email(
     
     return subject, body
 
-
-# ============================================================================
-# MAIN MONITORING LOGIC
-# ============================================================================
 
 def process_filing(filing, processed_filings: Set[str], iteration: int = 999, processed_count: int = 0) -> None:
     """
@@ -408,18 +397,18 @@ def process_filing(filing, processed_filings: Set[str], iteration: int = 999, pr
             processed_filings.add(accession_number)
             return
         
-        # Filter 1: Only 'P' (Purchase) transactions
-        purchases = transaction_data[transaction_data['Code'] == 'P']
+        # Filter 1: Only 'P' (Purchase) or 'S' (Sale) transactions
+        relevant_transactions = transaction_data[transaction_data['Code'].isin(['P', 'S'])]
         
-        if purchases.empty:
-            print(f"  ⏭️  {ticker} - {insider_name} - No open market purchases")
+        if relevant_transactions.empty:
+            print(f"  ⏭️  {ticker} - {insider_name} - No open market purchases or sales")
             processed_filings.add(accession_number)
             return
         
         # Calculate transaction values and filter by amount
-        significant_purchases = []
+        significant_transactions = []
         
-        for _, transaction in purchases.iterrows():
+        for _, transaction in relevant_transactions.iterrows():
             shares = transaction.get('Shares', 0)
             price = transaction.get('Price', 0)
             
@@ -431,28 +420,31 @@ def process_filing(filing, processed_filings: Set[str], iteration: int = 999, pr
                 continue
             
             transaction_value = shares * price
+            transaction_code = transaction.get('Code', '')
             
             # Filter 2: Check if transaction value > $500K
             if transaction_value > MIN_TRANSACTION_VALUE:
-                significant_purchases.append({
+                significant_transactions.append({
                     'shares': shares,
                     'price': price,
                     'value': transaction_value,
-                    'date': transaction.get('Date', 'N/A')
+                    'date': transaction.get('Date', 'N/A'),
+                    'type': 'Purchase' if transaction_code == 'P' else 'Sale'
                 })
         
-        # If we have significant purchases, send alert
-        if significant_purchases:
+        # If we have significant transactions, send alert
+        if significant_transactions:
             # Calculate totals
-            total_shares = sum(p['shares'] for p in significant_purchases)
-            total_value = sum(p['value'] for p in significant_purchases)
+            total_shares = sum(t['shares'] for t in significant_transactions)
+            total_value = sum(t['value'] for t in significant_transactions)
             avg_price = total_value / total_shares if total_shares > 0 else 0
+            transaction_type = significant_transactions[0]['type']
             
-            print(f"\n  🚨 SIGNIFICANT PURCHASE DETECTED!")
+            print(f"\n  🚨 SIGNIFICANT {transaction_type.upper()} DETECTED!")
             print(f"     Company: {company_name} ({ticker})")
             print(f"     Market Cap: {format_large_number(market_cap)}")
             print(f"     Insider: {insider_name} ({insider_title})")
-            print(f"     Purchase Value: {format_currency(total_value)}")
+            print(f"     {transaction_type} Value: {format_currency(total_value)}")
             print(f"     Shares: {total_shares:,.0f} @ {format_currency(avg_price)}")
             
             # Create and send email
@@ -466,7 +458,8 @@ def process_filing(filing, processed_filings: Set[str], iteration: int = 999, pr
                 price_per_share=avg_price,
                 market_cap=market_cap,
                 filing_date=filing.filing_date if hasattr(filing, 'filing_date') else 'N/A',
-                accession_number=accession_number
+                accession_number=accession_number,
+                transaction_type=transaction_type
             )
             
             send_email_alert(subject, body)
@@ -492,7 +485,7 @@ def monitor_insider_trading(run_once=False):
     processed_filings: Set[str] = set()
     
     print(f"Monitoring Criteria:")
-    print(f"  • Transaction Type: Open Market Purchase (Code 'P')")
+    print(f"  • Transaction Type: Purchases (Code 'P') & Sales (Code 'S')")
     print(f"  • Minimum Value: {format_currency(MIN_TRANSACTION_VALUE)}")
     print(f"  • Minimum Market Cap: {format_large_number(MIN_MARKET_CAP)}")
     print(f"  • Executive Titles: {', '.join(HIGH_VALUE_TITLES[:5])}...")
@@ -511,38 +504,24 @@ def monitor_insider_trading(run_once=False):
             timestamp = now_pt.strftime("%Y-%m-%d %H:%M:%S PT")
             print(f"\n[{timestamp}] Iteration #{iteration} - Checking for new Form 4 filings...")
             
-            # Fetch latest Form 4 filings
-            filings = get_filings(form=4)
-            
-            # In GitHub Actions mode, filter to only today's filings
+            # Fetch Form 4 filings
+            # In GitHub Actions mode, pass date directly so we get ALL of today's filings
+            # (without date= the API returns only its default batch of ~40 most recent filings
+            # globally, so post-filtering those few to today's date misses the vast majority)
             if run_once:
                 today = now_pt.strftime("%Y-%m-%d")
-                original_count = len(filings) if filings else 0
-                if filings:
-                    # Convert filing_date to string if it's a datetime object
-                    filtered_filings = []
-                    for f in filings:
-                        if hasattr(f, 'filing_date'):
-                            # Handle both string and datetime types
-                            filing_date_str = f.filing_date
-                            if hasattr(filing_date_str, 'strftime'):
-                                filing_date_str = filing_date_str.strftime("%Y-%m-%d")
-                            elif isinstance(filing_date_str, str):
-                                # Extract just the date part if it includes time
-                                filing_date_str = filing_date_str.split('T')[0].split(' ')[0]
-                            
-                            if filing_date_str == today:
-                                filtered_filings.append(f)
-                    filings = filtered_filings
-                print(f"  📅 Filtered to today's filings: {len(filings)} of {original_count}")
+                filings = get_filings(form="4", filing_date=today)
+                print(f"Fetched today's ({today}) Form 4 filings: {len(filings) if filings is not None else 0}")
+            else:
+                filings = get_filings(form="4")
             
             if not filings or len(filings) == 0:
-                print("    No Form 4 filings found")
+                print("No Form 4 filings found")
             else:
-                print(f"   Found {len(filings)} total Form 4 filings")
+                print(f"Found {len(filings)} total Form 4 filings")
                 
-                # Process only the latest 100 to avoid processing too many
-                max_to_process = 100
+                # GitHub Actions runs every 20 minutes, process more filings to catch everything
+                max_to_process = 500 if run_once else 100
                 processed_count = 0
                 new_count = 0
                 
@@ -553,7 +532,7 @@ def monitor_insider_trading(run_once=False):
                     if filing.accession_number not in processed_filings:
                         new_count += 1
                 
-                print(f"  🆕 Processing {new_count} new filings...")
+                print(f"Processing {new_count} new filings...")
                 
                 # Process each filing (limit to first 50)
                 for i, filing in enumerate(filings):
@@ -575,35 +554,26 @@ def monitor_insider_trading(run_once=False):
             time.sleep(CHECK_INTERVAL)
             
         except KeyboardInterrupt:
-            print("\n\n🛑 Monitor stopped by user")
+            print("\n\nMonitor stopped by user")
             break
             
         except Exception as e:
-            print(f"\n  ❌ Error in main loop: {e}")
+            print(f"\nError in main loop: {e}")
             import traceback
             traceback.print_exc()
-            print(f"  ⏳ Continuing monitoring in {CHECK_INTERVAL} seconds...")
+            print(f"Continuing monitoring in {CHECK_INTERVAL} seconds...")
             time.sleep(CHECK_INTERVAL)
             # Don't break - continue monitoring
 
 
-# ============================================================================
-# ENTRY POINT
-# ============================================================================
-
 if __name__ == "__main__":
-    print("\n")
-    print("╔════════════════════════════════════════════════════════════════╗")
-    print("║     SIGNIFICANT INSIDER TRADING MONITOR                        ║")
-    print("║     Monitoring high-value executive purchases at large caps    ║")
-    print("╚════════════════════════════════════════════════════════════════╝")
-    print("\n")
+    print("SIGNIFICANT INSIDER TRADING MONITOR")
     
     # Validate email configuration (only for local mode)
     if not GITHUB_MODE and EMAIL_CONFIG.get('sender_email') == 'your_email@gmail.com':
-        print("⚠️  WARNING: Email configuration not set!")
-        print("   Please update email_config.py with your SMTP credentials.")
-        print("   The script will continue but email alerts will fail.")
+        print("WARNING: Email configuration not set!")
+        print("Please update email_config.py with your SMTP credentials.")
+        print("The script will continue but email alerts will fail.")
         print()
         response = input("Continue anyway? (y/n): ")
         if response.lower() != 'y':
@@ -612,7 +582,7 @@ if __name__ == "__main__":
     try:
         monitor_insider_trading(run_once=GITHUB_MODE)
     except Exception as e:
-        print(f"\n❌ Fatal error: {e}")
+        print(f"\nFatal error: {e}")
         import traceback
         traceback.print_exc()
         sys.exit(1)

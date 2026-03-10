@@ -3,8 +3,8 @@ name: Insider Trading Monitor
 on:
   schedule:
     # Run every 20 minutes during market hours (9:30 AM - 4:00 PM ET, Mon-Fri)
-    # Cron uses UTC time. 14-21 UTC = ~9:30 AM - 4:30 PM ET (adjusts for EST/EDT)
-    - cron: '*/20 14-21 * * 1-5'
+    # Cron uses UTC time. 13-21 UTC covers both EST (14:30-21:00) and EDT (13:30-20:00)
+    - cron: '*/20 13-21 * * 1-5'
   workflow_dispatch:  # Allows manual trigger for testing
 
 jobs:

@@ -1,5 +1,6 @@
 # Email Configuration (contains sensitive credentials)
 email_config.py
+GITHUB_DEPLOYMENT.md
 
 # Python
 __pycache__/
