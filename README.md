@@ -113,7 +113,7 @@ EMAIL_CONFIG = {
 
 The script only monitors code 'P', but here are all SEC transaction codes:
 
-- **P**: Open market or private purchase ✅ (Monitored)
+- **P**: Open market or private purchase (Monitored)
 - **S**: Open market or private sale
 - **A**: Grant, award, or other acquisition
 - **D**: Disposition to the issuer
